@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ecolingo Sound Lab</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="Điều hướng chính">
+        <div class="brand">
+          <div class="brand-mark">Ee</div>
+          <div>
+            <div class="brand-name">Ecolingo</div>
+            <div class="brand-sub">Sound Lab Edition</div>
+          </div>
+        </div>
+
+        <nav class="nav-list">
+          <button class="nav-item active" type="button" data-view="dictionary" title="Từ vựng">
+            <span class="nav-icon">Aa</span>
+            <span>Từ vựng</span>
+          </button>
+          <button class="nav-item" type="button" data-view="sentences" title="Câu ví dụ">
+            <span class="nav-icon">¶</span>
+            <span>Câu ví dụ</span>
+          </button>
+          <button class="nav-item" type="button" data-view="review" title="Ôn tập SRS">
+            <span class="nav-icon">⟳</span>
+            <span>Ôn tập</span>
+          </button>
+          <button class="nav-item" type="button" data-view="chat" title="Chat AI">
+            <span class="nav-icon">AI</span>
+            <span>Chat AI</span>
+          </button>
+          <button class="nav-item" type="button" data-view="hanzi" title="Luyện chữ Hán">
+            <span class="nav-icon">字</span>
+            <span>Luyện chữ</span>
+          </button>
+          <button class="nav-item" type="button" data-view="myVocab" title="Từ vựng của tôi">
+            <span class="nav-icon">词</span>
+            <span>Từ của tôi</span>
+          </button>
+          <button class="nav-item" type="button" data-view="dictation" title="Nghe chép chính tả">
+            <span class="nav-icon">⌁</span>
+            <span>Dictation</span>
+          </button>
+          <button class="nav-item" type="button" data-view="progress" title="Tiến độ">
+            <span class="nav-icon">%</span>
+            <span>Tiến độ</span>
+          </button>
+        </nav>
+
+        <div class="streak-panel">
+          <div class="streak-top">
+            <span id="streakDays">0</span>
+            <small>ngày</small>
+          </div>
+          <p>Chuỗi học hiện tại</p>
+          <div class="week-strip" id="weekStrip" aria-label="7 ngày học gần đây"></div>
+        </div>
+      </aside>
+
+      <header class="topbar">
+        <form class="search-box" id="searchForm">
+          <span aria-hidden="true">⌕</span>
+          <input id="searchInput" type="search" autocomplete="off" placeholder="Tìm từ, nghĩa tiếng Việt hoặc câu ví dụ..." />
+        </form>
+        <div class="chat-toggles" aria-label="Tùy chọn hiển thị chat">
+          <label>
+            <input id="chatToggleUser" type="checkbox" checked />
+            <span>Tôi</span>
+          </label>
+          <label>
+            <input id="chatToggleAi" type="checkbox" checked />
+            <span>AI</span>
+          </label>
+          <label>
+            <input id="chatToggleEnglish" type="checkbox" checked />
+            <span>English</span>
+          </label>
+          <label>
+            <input id="chatToggleChinese" type="checkbox" checked />
+            <span>中文</span>
+          </label>
+          <label title="Bật/tắt trọng âm tiếng Anh">
+            <input id="englishStressToggle" type="checkbox" checked />
+            <span>Stress</span>
+          </label>
+        </div>
+        <button class="theme-toggle" id="themeToggleButton" type="button" aria-pressed="false" title="Theme">
+          <span class="theme-orb" aria-hidden="true"></span>
+          <span id="themeToggleText">Dark</span>
+        </button>
+        <div class="top-stats">
+          <select id="topicFilter" aria-label="Lọc theo chủ đề">
+            <option value="all">Mọi chủ đề</option>
+          </select>
+          <span id="wordCount">0 từ</span>
+          <span id="learnedCount">0 đã thuộc</span>
+          <span id="bookmarkedCount">0 lưu</span>
+        </div>
+      </header>
+
+      <main class="main">
+        <section class="word-browser" aria-label="Danh sách từ">
+          <div class="panel-heading">
+            <div>
+              <p>Kho từ vựng</p>
+              <h1 id="listTitle">Tất cả từ</h1>
+            </div>
+            <select id="posFilter" aria-label="Lọc theo loại từ">
+              <option value="all">Mọi loại từ</option>
+              <option value="noun">Noun</option>
+              <option value="verb">Verb</option>
+              <option value="adjective">Adjective</option>
+              <option value="adverb">Adverb</option>
+              <option value="other">Khác</option>
+            </select>
+          </div>
+          <div class="word-list" id="wordList" role="listbox" aria-label="Kết quả từ vựng"></div>
+        </section>
+
+        <section class="study-area" aria-live="polite">
+          <div class="view dictionary-view" id="dictionaryView">
+            <article class="word-card">
+              <div class="word-card-actions">
+                <button class="icon-button" id="speakWordButton" type="button" aria-label="Nghe từ">▶</button>
+                <button class="icon-button" id="bookmarkButton" type="button" aria-label="Lưu từ">☆</button>
+              </div>
+              <div class="word-topline">
+                <h2 id="wordText"><span class="stress-word">a<span class="stress-mark">'</span>bandon</span></h2>
+                <span id="wordIpa" class="ipa">/əˈbændən/</span>
+                <span id="posBadge" class="pos-badge">Verb</span>
+              </div>
+              <p id="wordMeaningVi" class="meaning-vi">bỏ, từ bỏ</p>
+              <div class="zh-box pending" id="wordChineseBox">
+                <button class="zh-speak" id="speakWordChineseButton" type="button" title="Nghe tiếng Trung" aria-label="Nghe tiếng Trung" disabled>▶</button>
+                <div>
+                  <strong id="wordChineseText">Đang tạo tiếng Trung...</strong>
+                  <small id="wordPinyinText">Pinyin sẽ hiện ở đây</small>
+                </div>
+              </div>
+              <p id="wordMeta" class="meaning-en">Nhấn âm 2</p>
+              <div class="usage-note" id="usageNote">Chọn một câu bên dưới để xem phân tích thành phần câu.</div>
+              <div class="mini-wave" id="miniWave" aria-hidden="true"></div>
+            </article>
+
+            <div class="learning-actions">
+              <button id="markLearningButton" type="button">Cần ôn lại</button>
+              <button id="markKnownButton" type="button">Đã thuộc</button>
+              <button id="randomWordButton" type="button">Từ ngẫu nhiên</button>
+            </div>
+
+            <section>
+              <div class="section-title-row">
+                <h3>Câu ví dụ</h3>
+                <span id="sentenceCount">0 câu</span>
+              </div>
+              <form class="context-sentence-form" id="contextSentenceForm">
+                <textarea
+                  id="contextSentenceInput"
+                  rows="2"
+                  placeholder="Mô tả ngữ cảnh bạn muốn dùng từ này..."
+                ></textarea>
+                <button id="contextSentenceButton" type="submit">Tạo câu bằng AI</button>
+              </form>
+              <div class="context-sentence-result" id="contextSentenceResult" aria-live="polite"></div>
+              <div class="sentence-list" id="sentenceList"></div>
+            </section>
+          </div>
+
+          <div class="view hidden" id="sentencesView">
+            <div class="panel-heading wide">
+              <div>
+                <p>Luyện đọc theo câu</p>
+                <h2>Câu ví dụ trong kho dữ liệu</h2>
+              </div>
+              <button id="nextSentenceButton" type="button">Câu khác</button>
+            </div>
+            <article class="sentence-practice" id="sentencePractice"></article>
+          </div>
+
+          <div class="view hidden" id="reviewView">
+            <div class="panel-heading wide">
+              <div>
+                <p>Spaced repetition nhẹ</p>
+                <h2>Hàng chờ ôn tập</h2>
+              </div>
+              <span id="reviewCount">0 từ</span>
+            </div>
+            <div class="review-box" id="reviewBox"></div>
+          </div>
+
+          <div class="view hidden" id="chatView">
+            <div class="panel-heading wide">
+              <div>
+                <p>Ollama local</p>
+                <h2>Chat AI theo từ đang học</h2>
+              </div>
+              <div class="ai-status" id="aiStatus">Đang kiểm tra...</div>
+            </div>
+            <div class="chat-layout">
+              <section class="chat-panel">
+                <div class="chat-messages" id="chatMessages" aria-live="polite"></div>
+                <form class="chat-form" id="chatForm">
+                  <textarea id="chatInput" rows="3" placeholder="Hỏi AI về nghĩa, cách dùng, ngữ pháp hoặc nhờ tạo quiz từ từ hiện tại..."></textarea>
+                  <div class="chinese-ime-panel hidden" id="chineseImePanel">
+                    <span id="chineseImePreview">pinyin</span>
+                    <div id="chineseImeCandidates"></div>
+                  </div>
+                  <div class="chat-pinyin-preview hidden" id="chatPinyinPreview"></div>
+                  <div class="chat-actions">
+                    <div class="chat-input-modes" aria-label="Chọn chế độ gõ">
+                      <button class="active" type="button" data-chat-input-mode="english">EN</button>
+                      <button type="button" data-chat-input-mode="chinese">中文</button>
+                    </div>
+                    <select id="aiModelSelect" aria-label="Chọn model AI">
+                      <option value="qwen3:14b">qwen3:14b</option>
+                      <option value="qwen3:8b">qwen3:8b</option>
+                      <option value="snow-asset-ai:latest">snow-asset-ai:latest</option>
+                    </select>
+                    <button id="sendChatButton" type="submit">Gửi AI</button>
+                  </div>
+                </form>
+              </section>
+              <aside class="ai-context">
+                <h3>Ngữ cảnh gửi kèm</h3>
+                <strong id="aiContextWord">abandon</strong>
+                <p id="aiContextMeaning">bỏ, từ bỏ</p>
+                <div id="aiContextExamples"></div>
+              </aside>
+            </div>
+          </div>
+
+          <div class="view hidden" id="myVocabView">
+            <div class="panel-heading wide">
+              <div>
+                <p>Vocabulary Graph Module</p>
+                <h2>Từ vựng của tôi</h2>
+              </div>
+              <span class="my-vocab-count" id="myVocabCount">0 từ đã lưu</span>
+            </div>
+
+            <div class="my-vocab-layout">
+              <section class="my-vocab-workspace" id="myVocabGraphModule">
+                <div class="vocab-graph-hint">
+                  <strong>Học theo quan hệ</strong>
+                  <span>Chọn node để xem câu ví dụ, bộ thủ, từ liên quan và luyện ngay.</span>
+                </div>
+                <div class="vocab-graph-canvas vocab-graph-bg" id="myVocabGraphCanvas" aria-label="Bản đồ từ vựng"></div>
+                <div class="my-vocab-detail" id="myVocabDetailPanel"></div>
+              </section>
+
+              <aside class="my-vocab-side" aria-label="Thêm từ vựng tiếng Trung">
+                <form class="my-vocab-form" id="myVocabForm">
+                  <div>
+                    <label for="myVocabPinyinInput">Pinyin</label>
+                    <input id="myVocabPinyinInput" type="text" autocomplete="off" placeholder="nǐ hǎo, xué xí..." />
+                  </div>
+                  <div>
+                    <label for="myVocabMeaningInput">Nghĩa tiếng Việt</label>
+                    <textarea id="myVocabMeaningInput" rows="3" placeholder="Nghĩa bạn muốn lưu..."></textarea>
+                  </div>
+                  <div class="my-vocab-preview" id="myVocabTypingPreview"></div>
+                  <button id="myVocabSaveButton" type="submit">Lưu từ vựng</button>
+                </form>
+
+                <div class="my-vocab-saved">
+                  <div class="my-vocab-side-head">
+                    <strong>Từ đã viết</strong>
+                    <span id="myVocabSaveState">Lưu cục bộ</span>
+                  </div>
+                  <div class="my-vocab-saved-list" id="myVocabSavedList"></div>
+                </div>
+              </aside>
+            </div>
+          </div>
+
+          <div class="view hidden" id="dictationView">
+            <div class="panel-heading wide">
+              <div>
+                <p>Nghe và chép chính tả</p>
+                <h2>Dictation</h2>
+              </div>
+              <button id="newDictationButton" type="button">Câu mới</button>
+            </div>
+            <div class="dictation-box">
+              <button id="playDictationButton" type="button">Nghe câu</button>
+              <textarea id="dictationInput" rows="4" placeholder="Gõ lại câu bạn nghe được..."></textarea>
+              <div class="dictation-actions">
+                <button id="checkDictationButton" type="button">So sánh</button>
+                <button id="showDictationButton" type="button">Hiện đáp án</button>
+              </div>
+              <div id="dictationResult" class="dictation-result"></div>
+            </div>
+          </div>
+
+          <div class="view hidden" id="progressView">
+            <div class="panel-heading wide">
+              <div>
+                <p>Theo dõi tiến độ</p>
+                <h2>Hồ sơ học tập cục bộ</h2>
+              </div>
+            </div>
+            <div class="progress-grid">
+              <article><strong id="progressKnown">0</strong><span>Từ đã thuộc</span></article>
+              <article><strong id="progressLearning">0</strong><span>Từ cần ôn</span></article>
+              <article><strong id="progressSaved">0</strong><span>Từ đã lưu</span></article>
+              <article><strong id="progressCoverage">0%</strong><span>Độ phủ kho từ</span></article>
+            </div>
+            <div class="export-box">
+              <h3>Export nhanh sang Anki</h3>
+              <p>Tạo nội dung dạng TSV từ các từ đã lưu để đem sang Anki khi cần.</p>
+              <button id="copyAnkiButton" type="button">Copy TSV</button>
+              <textarea id="ankiOutput" rows="7" readonly></textarea>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <aside class="hanzi-module" id="hanziModule" aria-label="Luyện chữ Hán">
+        <div class="hanzi-module-head">
+          <div>
+            <p>Module luyện chữ</p>
+            <h2>Luyện chữ Hán</h2>
+          </div>
+          <button id="hanziSpeakButton" type="button" title="Nghe chữ hiện tại">▶</button>
+        </div>
+
+        <div class="hanzi-picker-panel">
+          <div class="hanzi-selected-source" id="hanziSelectedSource">
+            Chọn chữ Hán hoặc pinyin trong chat/câu dịch.
+          </div>
+          <button class="hanzi-add-selected" id="hanziAddSelectedButton" type="button" disabled>Luyện chữ đã chọn</button>
+
+          <form class="hanzi-search" id="hanziSearchForm">
+            <input id="hanziPinyinInput" type="text" autocomplete="off" placeholder="Gõ pinyin: nǐ hǎo, wǒ..." />
+            <button type="submit">Thêm</button>
+          </form>
+          <div class="hanzi-candidates" id="hanziCandidates"></div>
+
+          <div class="hanzi-queue" id="hanziQueue"></div>
+        </div>
+
+        <section class="hanzi-sample">
+          <div class="hanzi-sample-main">
+            <div id="hanziWriterTarget" class="hanzi-writer-target" aria-label="Animation nét chữ"></div>
+            <div class="hanzi-fallback-char" id="hanziFallbackChar">字</div>
+          </div>
+          <div class="hanzi-current-meta">
+            <strong id="hanziCurrentChar">字</strong>
+            <span id="hanziCurrentPinyin">zì</span>
+            <small id="hanziCurrentMeaning">Chữ, ký tự</small>
+          </div>
+          <div class="hanzi-stroke-strip" id="hanziStrokeStrip"></div>
+          <div class="hanzi-controls">
+            <button id="hanziAnimateButton" type="button">Lặp nét</button>
+            <button id="hanziQuizButton" type="button">Quiz nét</button>
+          </div>
+        </section>
+
+        <section class="hanzi-write-box">
+          <div class="hanzi-canvas-toolbar">
+            <span id="hanziScoreText">Sẵn sàng viết</span>
+            <div class="hanzi-brush-tools" aria-label="Công cụ bút">
+              <label class="hanzi-color-tool" title="Màu bút">
+                <input id="hanziBrushColor" type="color" value="#11152d" aria-label="Màu bút" />
+              </label>
+              <label class="hanzi-size-tool" title="Cỡ bút">
+                <span id="hanziBrushSizeValue">18px</span>
+                <input id="hanziBrushSize" type="number" min="1" max="300" step="1" value="18" inputmode="numeric" aria-label="Cỡ bút theo pixel" />
+              </label>
+              <label class="hanzi-stabilizer-tool" title="Khoảng cách điểm bút">
+                <span id="hanziBrushSpacingValue">Điểm 4px</span>
+                <input id="hanziBrushSpacing" type="range" min="1" max="36" step="1" value="4" aria-label="Khoảng cách điểm bút" />
+              </label>
+              <label class="hanzi-stabilizer-tool" title="Độ phình theo lực nhấn">
+                <span id="hanziBrushPressureValue">Lực 160%</span>
+                <input id="hanziBrushPressure" type="range" min="0" max="300" step="5" value="160" aria-label="Độ phình theo lực nhấn" />
+              </label>
+              <label class="hanzi-stabilizer-toggle" title="Ổn định nét vẽ">
+                <input id="hanziBrushStabilizer" type="checkbox" aria-label="Ổn định nét vẽ" />
+                <span>Ổn định nét vẽ</span>
+              </label>
+              <label class="hanzi-stabilizer-tool" title="Độ ổn định">
+                <span id="hanziBrushStabilizerValue">0</span>
+                <input id="hanziBrushStabilizerAmount" type="range" min="0" max="100" step="1" value="0" aria-label="Độ ổn định nét vẽ" />
+              </label>
+              <label class="hanzi-stabilizer-toggle" title="Mềm viền nét vẽ">
+                <input id="hanziBrushSoftEdge" type="checkbox" aria-label="Mềm viền nét vẽ" />
+                <span>Mềm viền</span>
+              </label>
+              <label class="hanzi-stabilizer-tool" title="Độ mềm viền">
+                <span id="hanziBrushSoftEdgeValue">35</span>
+                <input id="hanziBrushSoftEdgeAmount" type="range" min="0" max="100" step="1" value="35" aria-label="Độ mềm viền nét vẽ" />
+              </label>
+            </div>
+            <div>
+              <button id="hanziUndoButton" type="button" title="Hoàn tác">↶</button>
+              <button id="hanziClearButton" type="button" title="Xóa bảng">×</button>
+              <button id="hanziGradeButton" type="button">Chấm</button>
+            </div>
+          </div>
+          <div class="hanzi-canvas-wrap">
+            <canvas id="hanziCanvas" width="3000" height="3000" tabindex="0" aria-label="Bảng viết chữ Hán"></canvas>
+            <div class="hanzi-brush-cursor" id="hanziBrushCursor" aria-hidden="true"></div>
+          </div>
+        </section>
+
+        <section class="hanzi-insight" id="hanziInsight">
+          <div class="hanzi-insight-head">
+            <div>
+              <h3>Phân tích chữ</h3>
+              <p>Bộ thủ, nét viết, nghĩa và ghép từ</p>
+            </div>
+            <button class="hanzi-insight-action" id="hanziExplainButton" type="button">Phân tích</button>
+          </div>
+          <div class="hanzi-insight-body" id="hanziInsightContent">
+            <p>Nhấn “Phân tích” để xem bộ thủ, cấu tạo, nghĩa và cách ghép từ.</p>
+          </div>
+        </section>
+      </aside>
+
+      <footer class="audio-dock">
+        <button class="dock-play" id="dockPlayButton" type="button" aria-label="Phát âm thanh">▶</button>
+        <div class="dock-info">
+          <strong id="dockTitle">Chưa chọn âm thanh</strong>
+          <span id="dockSubtitle">Tốc độ x1</span>
+        </div>
+        <div class="dock-wave" id="dockWave" aria-hidden="true"></div>
+        <div class="speed-dial" aria-label="Tốc độ nghe">
+          <button class="active" type="button" data-speed="1">x1</button>
+          <button type="button" data-speed="1.5">x1.5</button>
+          <button type="button" data-speed="2">x2</button>
+          <button type="button" data-speed="3">x3</button>
+        </div>
+        <div class="pause-dial" aria-label="Khoảng nghỉ giữa cụm">
+          <button class="active" type="button" data-pause="0" title="Không nghỉ">⏸ 0</button>
+          <button type="button" data-pause="0.25" title="Nghỉ 0.25 giây">.25</button>
+          <button type="button" data-pause="0.5" title="Nghỉ 0.5 giây">.5</button>
+        </div>
+      </footer>
+    </div>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
