@@ -586,6 +586,8 @@ let draftAssistTimer = null;
 let draftAssistRequestId = 0;
 let activeDraftAssist = null;
 let draftAssistPendingSource = "";
+let activeAiProvider = "ollama";
+let cloudAiRateLimitedUntil = 0;
 const draftAssistCache = new Map();
 const semanticBlocks = new Map();
 const semanticAlignmentCache = new Map();
@@ -1034,11 +1036,13 @@ function scheduleDraftAssist() {
 
   draftAssistPendingSource = source;
   updateChatPinyinPreview();
-  draftAssistTimer = window.setTimeout(() => requestDraftAssistForInput(source), 180);
+  const delay = activeAiProvider === "cloud" ? 1200 : 450;
+  draftAssistTimer = window.setTimeout(() => requestDraftAssistForInput(source), delay);
 }
 
 function shouldRequestDraftAssist(source) {
   if (!source) return false;
+  if (activeAiProvider === "cloud" && Date.now() < cloudAiRateLimitedUntil) return false;
   if (hasVietnamesePlaceholders(source)) return true;
   if (containsHan(source)) return source.replace(/[^\u3400-\u9fff]/g, "").length >= 1;
   if (chatInputMode === "chinese") return splitPinyinSyllables(normalizePinyinForDisplay(source)).length >= 1;
@@ -1071,7 +1075,10 @@ async function requestDraftAssistForInput(source) {
     draftAssistCache.set(key, assist);
     updateChatPinyinPreview();
     return assist;
-  } catch {
+  } catch (error) {
+    if (String(error?.message || "").includes("429")) {
+      cloudAiRateLimitedUntil = Date.now() + 60_000;
+    }
     if (requestId === draftAssistRequestId) {
       draftAssistPendingSource = "";
       activeDraftAssist = null;
@@ -2590,10 +2597,11 @@ async function checkAiStatus() {
     const response = await fetch("/api/ai/status");
     const data = await response.json();
     if (!response.ok || !data.ok) throw new Error(data.error || "AI offline");
+    activeAiProvider = data.provider || "ollama";
     els.aiStatus.textContent = `Online · ${data.models.length || 0} model`;
     els.aiStatus.classList.add("online");
     {
-      const providerLabel = data.provider === "cloud" ? "Cloud AI" : "Ollama";
+      const providerLabel = activeAiProvider === "cloud" ? "Cloud AI" : "Ollama";
       els.aiStatus.textContent = `Online · ${providerLabel} · ${data.models.length || 0} model`;
     }
     if (data.models?.length) {
@@ -3861,9 +3869,16 @@ async function sendChatMessage(event) {
     }
     chatHistory.push({ role: "user", content: chatHistoryUserContent(message, userPinyin) }, { role: "assistant", content: data.reply });
   } catch (error) {
+    if (String(error?.message || "").includes("429")) {
+      cloudAiRateLimitedUntil = Date.now() + 60_000;
+    }
+    const aiErrorMessage =
+      activeAiProvider === "cloud" || String(error?.message || "").includes("AI cloud")
+        ? `Chưa gọi được Cloud AI. Có thể Gemini free tier đang bị giới hạn request/quota. Chờ khoảng 1 phút rồi thử lại, hoặc giảm thao tác realtime. Chi tiết: ${error.message}`
+        : `Chưa gọi được AI local. Kiểm tra Ollama đang chạy ở 127.0.0.1:11434 và model "${els.aiModelSelect.value}" đã được tải. Chi tiết: ${error.message}`;
     appendChatMessage(
       "system",
-      `Chưa gọi được AI local. Kiểm tra Ollama đang chạy ở 127.0.0.1:11434 và model "${els.aiModelSelect.value}" đã được tải. Chi tiết: ${error.message}`,
+      aiErrorMessage,
     );
   } finally {
     els.sendChatButton.disabled = false;

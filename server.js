@@ -2669,7 +2669,12 @@ function requestJson(targetUrl, method, body, headers = {}) {
             return;
           }
           if (apiResponse.statusCode >= 400) {
-            reject(new Error(data.error?.message || data.error || `AI cloud HTTP ${apiResponse.statusCode}`));
+            const providerMessage = data.error?.message || data.error || "";
+            const message =
+              apiResponse.statusCode === 429
+                ? `AI cloud HTTP 429: Gemini free tier đang bị giới hạn request/quota. Chờ một lúc rồi thử lại.`
+                : providerMessage || `AI cloud HTTP ${apiResponse.statusCode}`;
+            reject(new Error(message));
             return;
           }
           resolve(data);
