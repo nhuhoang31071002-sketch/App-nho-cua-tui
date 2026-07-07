@@ -1,10 +1,24 @@
 const http = require("http");
+const https = require("https");
 const fs = require("fs");
 const path = require("path");
 
 const root = __dirname;
+loadLocalEnv(path.join(root, ".env"));
 const port = Number(process.env.PORT || 4175);
 const ollamaUrl = new URL(process.env.OLLAMA_URL || "http://127.0.0.1:11434");
+const cloudAiApiKey = process.env.AI_API_KEY || process.env.OPENAI_API_KEY || "";
+const configuredAiProvider = String(process.env.AI_PROVIDER || "").trim().toLowerCase();
+const aiProvider = configuredAiProvider
+  ? normalizeAiProvider(configuredAiProvider)
+  : cloudAiApiKey
+    ? "cloud"
+    : "ollama";
+const cloudAiBaseUrl = String(process.env.AI_BASE_URL || process.env.OPENAI_BASE_URL || "https://api.openai.com/v1").trim();
+const cloudAiModel = String(process.env.AI_MODEL || process.env.OPENAI_MODEL || "gpt-4o-mini").trim();
+const cloudAiFastModel = String(process.env.AI_FAST_MODEL || process.env.OPENAI_FAST_MODEL || cloudAiModel).trim();
+const cloudAiPhoneticModel = String(process.env.AI_PHONETIC_MODEL || process.env.OPENAI_PHONETIC_MODEL || cloudAiModel).trim();
+const cloudAiJsonMode = String(process.env.AI_JSON_MODE || "true").trim().toLowerCase() !== "false";
 const SEMANTIC_GLOSSARY = [
   {
     en: ["i"],
@@ -388,6 +402,7 @@ function handleAiStatus(response) {
     .then((models) => {
       sendJson(response, 200, {
         ok: true,
+        provider: aiProvider,
         models,
       });
     })
@@ -1169,7 +1184,27 @@ async function handleHanziScore(request, response) {
   }
 }
 
+function isCloudAiEnabled() {
+  return aiProvider === "cloud";
+}
+
+function getCloudAiModels() {
+  if (!cloudAiApiKey) {
+    throw new Error("Thiáº¿u AI_API_KEY hoáº·c OPENAI_API_KEY cho AI cloud.");
+  }
+  return [...new Set([cloudAiModel, cloudAiFastModel, cloudAiPhoneticModel].filter(Boolean))].map((name) => ({
+    name,
+    provider: "cloud",
+  }));
+}
+
+function chooseCloudAiModel(preferredModel, fallbackModel = cloudAiModel) {
+  const modelNames = getCloudAiModels().map((model) => model.name);
+  return modelNames.includes(preferredModel) ? preferredModel : fallbackModel || modelNames[0];
+}
+
 async function chooseOllamaModel(preferredModel) {
+  if (isCloudAiEnabled()) return chooseCloudAiModel(preferredModel, cloudAiModel);
   const models = await getOllamaModels();
   if (!models.length) {
     throw new Error("Không tìm thấy model Ollama nào");
@@ -1183,6 +1218,7 @@ async function chooseOllamaModel(preferredModel) {
 }
 
 async function chooseAlignmentModel(preferredModel) {
+  if (isCloudAiEnabled()) return chooseCloudAiModel(preferredModel, cloudAiFastModel);
   const models = await getOllamaModels();
   if (!models.length) {
     throw new Error("Không tìm thấy model Ollama nào");
@@ -1196,6 +1232,7 @@ async function chooseAlignmentModel(preferredModel) {
 }
 
 async function chooseDraftAssistModel() {
+  if (isCloudAiEnabled()) return chooseCloudAiModel("", cloudAiFastModel);
   const models = await getOllamaModels();
   if (!models.length) {
     throw new Error("Không tìm thấy model Ollama nào");
@@ -1205,6 +1242,7 @@ async function chooseDraftAssistModel() {
 }
 
 async function choosePhoneticModel(preferredModel) {
+  if (isCloudAiEnabled()) return chooseCloudAiModel(preferredModel, cloudAiPhoneticModel);
   const models = await getOllamaModels();
   if (!models.length) {
     throw new Error("KhÃ´ng tÃ¬m tháº¥y model Ollama nÃ o");
@@ -1220,7 +1258,8 @@ async function choosePhoneticModel(preferredModel) {
 }
 
 async function getOllamaModels() {
-  const data = await proxyOllama("/api/tags", "GET");
+  if (isCloudAiEnabled()) return getCloudAiModels();
+  const data = await proxyLocalOllama("/api/tags", "GET");
   return Array.isArray(data.models) ? data.models.map((model) => ({ name: model.name })) : [];
 }
 
@@ -2511,6 +2550,13 @@ function readJson(request) {
 }
 
 function proxyOllama(pathname, method, body) {
+  if (isCloudAiEnabled() && pathname === "/api/chat") {
+    return proxyCloudChat(body || {});
+  }
+  return proxyLocalOllama(pathname, method, body);
+}
+
+function proxyLocalOllama(pathname, method, body) {
   return new Promise((resolve, reject) => {
     const payload = body ? JSON.stringify(body) : "";
     const proxyRequest = http.request(
@@ -2552,6 +2598,121 @@ function proxyOllama(pathname, method, body) {
     if (payload) proxyRequest.write(payload);
     proxyRequest.end();
   });
+}
+
+async function proxyCloudChat(body = {}) {
+  if (!cloudAiApiKey) {
+    throw new Error("Thiếu AI_API_KEY hoặc OPENAI_API_KEY cho AI cloud.");
+  }
+  const messages = Array.isArray(body.messages)
+    ? body.messages
+    : [{ role: "user", content: String(body.prompt || body.message || "") }];
+  const options = body.options || {};
+  const payload = {
+    model: body.model || cloudAiModel,
+    messages,
+    stream: false,
+  };
+  if (Number.isFinite(Number(options.temperature))) payload.temperature = Number(options.temperature);
+  if (Number.isFinite(Number(options.num_predict))) payload.max_tokens = Number(options.num_predict);
+  if (body.format === "json" && cloudAiJsonMode) payload.response_format = { type: "json_object" };
+
+  const data = await requestJson(buildCloudAiUrl("/chat/completions"), "POST", payload, {
+    Authorization: `Bearer ${cloudAiApiKey}`,
+  });
+  const content = extractCloudAiContent(data);
+  if (!content) {
+    throw new Error("AI cloud không trả về nội dung hợp lệ.");
+  }
+  return {
+    message: { content },
+    response: content,
+    raw: data,
+  };
+}
+
+function buildCloudAiUrl(pathname) {
+  const base = cloudAiBaseUrl.replace(/\/+$/, "");
+  return new URL(`${base}${pathname.startsWith("/") ? pathname : `/${pathname}`}`);
+}
+
+function requestJson(targetUrl, method, body, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const target = targetUrl instanceof URL ? targetUrl : new URL(targetUrl);
+    const payload = body ? JSON.stringify(body) : "";
+    const transport = target.protocol === "https:" ? https : http;
+    const request = transport.request(
+      {
+        hostname: target.hostname,
+        port: target.port || undefined,
+        path: `${target.pathname}${target.search}`,
+        method,
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Length": Buffer.byteLength(payload),
+          ...headers,
+        },
+        timeout: 120000,
+      },
+      (apiResponse) => {
+        let raw = "";
+        apiResponse.on("data", (chunk) => {
+          raw += chunk;
+        });
+        apiResponse.on("end", () => {
+          let data = {};
+          try {
+            data = raw ? JSON.parse(raw) : {};
+          } catch {
+            reject(new Error("AI cloud trả về dữ liệu không hợp lệ."));
+            return;
+          }
+          if (apiResponse.statusCode >= 400) {
+            reject(new Error(data.error?.message || data.error || `AI cloud HTTP ${apiResponse.statusCode}`));
+            return;
+          }
+          resolve(data);
+        });
+      },
+    );
+    request.on("timeout", () => {
+      request.destroy(new Error("AI cloud phản hồi quá lâu."));
+    });
+    request.on("error", reject);
+    if (payload) request.write(payload);
+    request.end();
+  });
+}
+
+function extractCloudAiContent(data = {}) {
+  const content = data.choices?.[0]?.message?.content ?? data.output_text ?? data.response;
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => (typeof part === "string" ? part : part?.text || part?.content || ""))
+      .join("")
+      .trim();
+  }
+  return "";
+}
+
+function loadLocalEnv(envPath) {
+  if (!envPath || !fs.existsSync(envPath)) return;
+  const lines = fs.readFileSync(envPath, "utf8").split(/\r?\n/);
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#") || !trimmed.includes("=")) continue;
+    const index = trimmed.indexOf("=");
+    const key = trimmed.slice(0, index).trim();
+    const rawValue = trimmed.slice(index + 1).trim();
+    if (!key || Object.prototype.hasOwnProperty.call(process.env, key)) continue;
+    process.env[key] = rawValue.replace(/^["']|["']$/g, "");
+  }
+}
+
+function normalizeAiProvider(value) {
+  const normalized = String(value || "").trim().toLowerCase();
+  return ["cloud", "openai", "openai-compatible", "openrouter", "api"].includes(normalized) ? "cloud" : "ollama";
 }
 
 function escapeRegExp(value) {

@@ -2592,11 +2592,16 @@ async function checkAiStatus() {
     if (!response.ok || !data.ok) throw new Error(data.error || "AI offline");
     els.aiStatus.textContent = `Online · ${data.models.length || 0} model`;
     els.aiStatus.classList.add("online");
+    {
+      const providerLabel = data.provider === "cloud" ? "Cloud AI" : "Ollama";
+      els.aiStatus.textContent = `Online · ${providerLabel} · ${data.models.length || 0} model`;
+    }
     if (data.models?.length) {
       syncModelOptions(data.models);
     }
   } catch {
     els.aiStatus.textContent = "Offline · mở Ollama";
+    els.aiStatus.textContent = "Offline · kiểm tra AI";
     els.aiStatus.classList.add("offline");
   }
 }

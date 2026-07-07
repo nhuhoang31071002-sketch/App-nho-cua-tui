@@ -1,25 +1,64 @@
 # Ecolingo Sound Lab
 
-MVP app học tiếng Anh theo kế hoạch đã cung cấp.
+App học tiếng Anh, tiếng Trung, pinyin và luyện viết chữ Hán.
 
-- Nạp dữ liệu thật từ `data/data.js`.
-- Có từ điển, tìm kiếm, lọc loại từ, câu ví dụ và phân tích câu.
-- Có audio dock dùng file audio nếu có, tự rơi về giọng đọc của trình duyệt khi chưa có file.
-- Có bookmark, trạng thái cần ôn/đã thuộc, dictation, tiến độ cục bộ và export TSV cho Anki.
-- Có Chat AI qua Ollama local tại `http://127.0.0.1:11434`, tự gửi kèm từ/câu đang học làm ngữ cảnh.
-
-Chạy app:
+## Chạy local
 
 ```bash
-node server.js
+npm start
 ```
 
-Sau đó mở `http://127.0.0.1:4175`.
+Sau đó mở:
 
-Phiên đang chạy trong workspace này dùng `PORT=4176`, nên mở `http://127.0.0.1:4176`.
+```text
+http://127.0.0.1:4175
+```
 
-AI local:
+## AI
 
-- Mở Ollama trước.
-- Tải ít nhất một model, ví dụ `qwen3:8b`.
-- Có thể đổi địa chỉ Ollama bằng biến môi trường `OLLAMA_URL`.
+App có 2 chế độ AI.
+
+### 1. Ollama local
+
+Phù hợp khi chạy trên máy cá nhân, không tốn API cloud.
+
+Tạo file `.env` từ `.env.example`:
+
+```env
+AI_PROVIDER=ollama
+OLLAMA_URL=http://127.0.0.1:11434
+```
+
+Mở Ollama và tải model, ví dụ:
+
+```bash
+ollama pull qwen3:8b
+```
+
+### 2. Cloud AI
+
+Phù hợp khi deploy app có backend Node.js. API key chỉ nằm ở server, không lộ ra trình duyệt.
+
+```env
+AI_PROVIDER=cloud
+AI_API_KEY=your_api_key_here
+AI_BASE_URL=https://api.openai.com/v1
+AI_MODEL=your_chat_model
+AI_FAST_MODEL=your_fast_model
+AI_PHONETIC_MODEL=your_phonetic_model
+```
+
+`AI_BASE_URL` hỗ trợ các API tương thích chuẩn OpenAI `/chat/completions`.
+
+## Không đưa lên GitHub
+
+Không commit các file/thư mục này:
+
+```text
+node_modules
+dist
+build
+.env
+.env.local
+.DS_Store
+```
