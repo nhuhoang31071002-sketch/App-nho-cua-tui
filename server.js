@@ -6,6 +6,7 @@ const path = require("path");
 const root = __dirname;
 loadLocalEnv(path.join(root, ".env"));
 const port = Number(process.env.PORT || 4175);
+const host = process.env.HOST || "0.0.0.0";
 const ollamaUrl = new URL(process.env.OLLAMA_URL || "http://127.0.0.1:11434");
 const cloudAiApiKey = process.env.AI_API_KEY || process.env.OPENAI_API_KEY || "";
 const configuredAiProvider = String(process.env.AI_PROVIDER || "").trim().toLowerCase();
@@ -393,8 +394,8 @@ const server = http.createServer((request, response) => {
   });
 });
 
-server.listen(port, "127.0.0.1", () => {
-  console.log(`Ecolingo Sound Lab running at http://127.0.0.1:${port}`);
+server.listen(port, host, () => {
+  console.log(`Ecolingo Sound Lab running at http://${host}:${port}`);
 });
 
 function handleAiStatus(response) {
