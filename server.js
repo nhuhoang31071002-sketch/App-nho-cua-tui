@@ -475,7 +475,7 @@ async function handleAiChat(request, response) {
     });
 
     const parsed = parseAiReply(data.message?.content || data.response || "");
-    const blocks = await ensureBlockPinyin(parsed.blocks, model);
+    const blocks = await ensureAssistantBlocks(parsed.blocks, model);
     sendJson(response, 200, {
       ok: true,
       blocks,
@@ -797,7 +797,7 @@ async function handleUserTranslation(request, response) {
         {
           role: "system",
           content:
-            "You translate the learner's exact chat message into a clean study card. If the input is one word, a Hanyu Pinyin string, or a short phrase, translate that exact lexical item only; do not infer a different intended phrase from conversation context or from similar pinyin. Use recent conversation only for full sentences with pronouns or omitted context. Preserve the learner's exact pinyin and tones. Do not replace unknown or odd pinyin with a common phrase such as 你好. If exact meaning is uncertain, leave zh empty and say uncertainty in vi. Return: natural English when known, Vietnamese meaning/original, Simplified Chinese only when it matches the exact input, and Hanyu Pinyin with tone marks for zh. The pinyin must match only the zh text exactly. Return ONLY strict JSON: {\"en\":\"English translation\",\"vi\":\"Vietnamese original or meaning\",\"zh\":\"简体中文\",\"pinyin\":\"pinyin with tone marks\"}. No markdown.",
+            "You are a translator for a chat study-card UI. IMPORTANT: Do NOT answer the learner's message, even if it is a question such as 'what is your name?'. Translate the learner's exact message only. If the input is English, en must be the exact original English text, vi must be its Vietnamese meaning, zh must be its natural Simplified Chinese translation, and pinyin must match zh. If the input is Vietnamese, vi must be the exact original Vietnamese text, en must be the natural English translation, zh must be the natural Simplified Chinese translation, and pinyin must match zh. If the input is one word, a Hanyu Pinyin string, or a short phrase, translate that exact lexical item only; do not infer a different intended phrase from conversation context or similar pinyin. Return ONLY strict JSON: {\"en\":\"English text or translation\",\"vi\":\"Vietnamese text or meaning\",\"zh\":\"简体中文\",\"pinyin\":\"pinyin with tone marks\"}. No markdown.",
         },
         {
           role: "system",
@@ -819,7 +819,18 @@ async function handleUserTranslation(request, response) {
               },
             ]
           : []),
-        { role: "user", content: text },
+        {
+          role: "user",
+          content: JSON.stringify(
+            {
+              task: "Translate this learner message into a multilingual study card. Do not answer the message.",
+              learnerMessage: text,
+              inputLanguage,
+            },
+            null,
+            2,
+          ),
+        },
       ],
       stream: false,
       think: false,
@@ -829,8 +840,23 @@ async function handleUserTranslation(request, response) {
       },
     });
 
-    const translated = parseUserTranslation(data.message?.content || data.response || "", text);
+    const translated = sanitizeUserTranslation(text, parseUserTranslation(data.message?.content || data.response || "", text));
     const completed = await ensureUserTranslationFields(text, translated, model, Array.isArray(body.history) ? body.history.slice(-8) : []);
+    Object.assign(completed, sanitizeUserTranslation(text, completed));
+    if (!hasCompleteUserTranslation(text, completed)) {
+      const repaired = await ensureUserTranslationFields(
+        text,
+        {
+          en: completed.en || (looksEnglishSourceText(text) ? text : ""),
+          vi: looksVietnamese(text) ? text : "",
+          zh: containsHan(text) ? text : "",
+          pinyin: completed.pinyin || "",
+        },
+        model,
+        Array.isArray(body.history) ? body.history.slice(-8) : [],
+      );
+      Object.assign(completed, sanitizeUserTranslation(text, repaired));
+    }
     if (containsHan(text) && pinyinHint) {
       completed.zh = text;
       completed.pinyin = pinyinHint;
@@ -1505,6 +1531,50 @@ function parseUserTranslation(raw, fallbackVi) {
   }
 }
 
+function sanitizeUserTranslation(original, translation = {}) {
+  const normalized = {
+    en: String(translation.en || "").trim(),
+    vi: String(translation.vi || "").trim(),
+    zh: String(translation.zh || "").trim(),
+    pinyin: normalizePinyin(translation.pinyin || ""),
+  };
+  const originalText = String(original || "").trim();
+  if (!originalText) return normalized;
+  if (containsHan(originalText)) {
+    normalized.zh = originalText;
+    return normalized;
+  }
+  if (looksVietnamese(originalText)) {
+    normalized.vi = originalText;
+    if (sameNormalizedText(normalized.en, originalText)) normalized.en = "";
+    return normalized;
+  }
+  if (looksEnglishSourceText(originalText)) {
+    if (!sameNormalizedText(normalized.en, originalText)) {
+      normalized.en = originalText;
+      if (looksLikeAssistantAnswer(normalized.vi) || looksLikeAssistantAnswer(normalized.zh)) {
+        normalized.vi = "";
+        normalized.zh = "";
+        normalized.pinyin = "";
+      }
+    } else {
+      normalized.en = originalText;
+    }
+    if (sameNormalizedText(normalized.vi, originalText)) normalized.vi = "";
+  }
+  return normalized;
+}
+
+function looksEnglishSourceText(text) {
+  const value = String(text || "").trim();
+  return /[A-Za-z]/.test(value) && !containsHan(value) && !looksVietnamese(value);
+}
+
+function looksLikeAssistantAnswer(text) {
+  const value = String(text || "").toLowerCase();
+  return /large language model|google|không có tên|khong co ten|mô hình ngôn ngữ|mo hinh ngon ngu|tôi không có tên|toi khong co ten|i do not have|i don't have/.test(value);
+}
+
 function parseDraftAssist(raw) {
   const fallback = { meaningVi: "", en: "", zh: "", replacement: "", pinyin: "" };
   if (!raw) return fallback;
@@ -2132,6 +2202,58 @@ function mergeChineseItems(items, fallback) {
   return fallback.map((item) => byId.get(String(item.id)) || item);
 }
 
+async function ensureAssistantBlocks(blocks, model) {
+  const normalized = (Array.isArray(blocks) ? blocks : [])
+    .map((block) => ({
+      en: String(block.en || block.answer_en || "").trim(),
+      vi: String(block.vi || block.translation_vi || "").trim(),
+      zh: String(block.zh || block.chinese || "").trim(),
+      pinyin: normalizePinyin(block.pinyin || ""),
+    }))
+    .filter((block) => block.en);
+  if (!normalized.length) return normalized;
+
+  const missing = normalized.some((block) => !block.vi || !containsHan(block.zh));
+  const completed = missing ? await repairAssistantBlocks(model, normalized) : normalized;
+  return ensureBlockPinyin(completed, model);
+}
+
+async function repairAssistantBlocks(model, blocks) {
+  try {
+    const data = await proxyOllama("/api/chat", "POST", {
+      model,
+      messages: [
+        {
+          role: "system",
+          content:
+            "Complete multilingual assistant chat blocks for a Vietnamese learner. Do not change the English text. For every block, keep en exactly as provided, create a natural Vietnamese translation in vi, a natural Simplified Chinese translation in zh, and matching Mandarin pinyin with tone marks. Return ONLY strict JSON: {\"blocks\":[{\"en\":\"same exact English\",\"vi\":\"Vietnamese translation\",\"zh\":\"简体中文\",\"pinyin\":\"pinyin with tone marks\"}]}. No markdown.",
+        },
+        {
+          role: "user",
+          content: JSON.stringify({ blocks }, null, 2),
+        },
+      ],
+      stream: false,
+      think: false,
+      format: "json",
+      options: {
+        temperature: 0,
+        num_predict: 900,
+      },
+    });
+    const repaired = parseAiReply(data.message?.content || data.response || "").blocks;
+    if (!Array.isArray(repaired) || repaired.length !== blocks.length) return blocks;
+    return blocks.map((block, index) => ({
+      en: block.en,
+      vi: String(repaired[index]?.vi || block.vi || "").trim(),
+      zh: String(repaired[index]?.zh || block.zh || "").trim(),
+      pinyin: normalizePinyin(repaired[index]?.pinyin || block.pinyin || ""),
+    }));
+  } catch {
+    return blocks;
+  }
+}
+
 async function ensureBlockPinyin(blocks, model) {
   const normalized = blocks.map((block) => ({
     ...block,
@@ -2222,7 +2344,7 @@ async function ensureUserTranslationFields(original, translation, model, history
         {
           role: "system",
           content:
-            "Convert the learner message into a multilingual study card. Use the recent conversation as context to resolve intent, pronouns, implied subjects, tense, and word sense. If the input is Vietnamese, translate it to natural English and natural Mandarin according to each target language's grammar. If it is English, keep natural English and create natural Mandarin. Never translate word-by-word. Always create Simplified Chinese and matching Hanyu Pinyin with tone marks. Return ONLY strict JSON: {\"en\":\"natural English\",\"vi\":\"Vietnamese original or Vietnamese meaning\",\"zh\":\"简体中文\",\"pinyin\":\"pinyin with tone marks\"}. No markdown.",
+            "Convert the learner message into a multilingual study card. Do NOT answer the learner's message; translate the exact message only. If the input is English, en must be the exact original English text, vi must be its Vietnamese meaning, zh must be natural Simplified Chinese, and pinyin must match zh. If the input is Vietnamese, vi must be the exact original Vietnamese text, en must be natural English, zh must be natural Simplified Chinese, and pinyin must match zh. Never translate word-by-word. Return ONLY strict JSON: {\"en\":\"natural English or original English\",\"vi\":\"Vietnamese original or meaning\",\"zh\":\"简体中文\",\"pinyin\":\"pinyin with tone marks\"}. No markdown.",
         },
         {
           role: "user",
@@ -2249,7 +2371,9 @@ async function ensureUserTranslationFields(original, translation, model, history
 
 function hasCompleteUserTranslation(original, translation) {
   if (!translation.en || !containsHan(translation.zh)) return false;
+  if (!String(translation.vi || "").trim()) return false;
   if (looksVietnamese(original) && sameNormalizedText(original, translation.en)) return false;
+  if (looksEnglishSourceText(original) && sameNormalizedText(original, translation.vi)) return false;
   return true;
 }
 

@@ -800,12 +800,12 @@ function applyChatInputMode() {
 
   if (!els.chatInput) return;
   const isChinese = chatInputMode === "chinese";
-  els.chatInput.lang = isChinese ? "zh-CN" : "en";
+  els.chatInput.lang = isChinese ? "zh-CN" : "vi";
   els.chatInput.spellcheck = !isChinese;
-  els.chatInput.setAttribute("inputmode", isChinese ? "text" : "latin");
+  els.chatInput.setAttribute("inputmode", "text");
   els.chatInput.placeholder = isChinese
     ? "Gõ pinyin tiếng Trung. Ví dụ: wǒ yào xué zhōng wén..."
-    : "Type English here. You can ask AI freely or write a sentence to be graded...";
+    : "Type English or Vietnamese here. You can ask AI freely or write a sentence to be graded...";
   updateChineseIme();
   updateChatPinyinPreview();
 }
@@ -3906,18 +3906,64 @@ function createImmediateUserTranslation(message, pinyin = "") {
 }
 
 function mergeUserTranslationWithImmediate(message, translation, pinyin = "") {
+  const safeTranslation = normalizeUserTranslationForDisplay(message, translation, pinyin);
   if (looksPinyinInput(message)) {
     return {
-      ...translation,
+      ...safeTranslation,
       pinyin: pinyin || normalizePinyinForDisplay(message),
     };
   }
-  if (!containsHan(message)) return translation;
+  if (!containsHan(message)) return safeTranslation;
   return {
-    ...translation,
+    ...safeTranslation,
     zh: message,
-    pinyin: pinyin || normalizePinyinForDisplay(translation?.pinyin || ""),
+    pinyin: pinyin || normalizePinyinForDisplay(safeTranslation?.pinyin || ""),
   };
+}
+
+function normalizeUserTranslationForDisplay(message, translation = {}, pinyin = "") {
+  const original = String(message || "").trim();
+  const inputLanguage = detectChatInputLanguage(original);
+  const normalized = {
+    en: String(translation?.en || "").trim(),
+    vi: String(translation?.vi || "").trim(),
+    zh: String(translation?.zh || "").trim(),
+    pinyin: normalizePinyinForDisplay(translation?.pinyin || pinyin || ""),
+  };
+
+  if (inputLanguage === "english") {
+    normalized.en = original;
+    if (looksLikeAssistantAnswerText(normalized.vi) || sameDisplayText(normalized.vi, normalized.en)) normalized.vi = "";
+    if (looksLikeAssistantAnswerText(normalized.zh)) {
+      normalized.zh = "";
+      normalized.pinyin = "";
+    }
+  }
+
+  if (inputLanguage === "vietnamese") {
+    normalized.vi = original;
+    if (sameDisplayText(normalized.en, original)) normalized.en = "";
+  }
+
+  if (inputLanguage === "chinese" && containsHan(original)) {
+    normalized.zh = original;
+    normalized.pinyin = normalized.pinyin || chineseTextToLocalPinyin(original);
+  }
+
+  if (inputLanguage === "pinyin") {
+    normalized.pinyin = pinyin || normalizePinyinForDisplay(original);
+  }
+
+  return normalized;
+}
+
+function looksLikeAssistantAnswerText(text) {
+  const value = normalizeSemanticText(text || "");
+  return /large language model|trained by google|do not have a name|dont have a name|khong co ten|mo hinh ngon ngu|google/.test(value);
+}
+
+function sameDisplayText(a, b) {
+  return normalizeSemanticText(a || "") === normalizeSemanticText(b || "");
 }
 
 function chatHistoryUserContent(message, pinyin = "") {
@@ -3955,6 +4001,7 @@ async function translateUserMessage(message, pinyin = "") {
 }
 
 function appendUserMessage(original, translation) {
+  const safeTranslation = normalizeUserTranslationForDisplay(original, translation || {});
   const inputLanguage = detectChatInputLanguage(original);
   const canGrade = inputLanguage === "english" || inputLanguage === "chinese";
   const message = document.createElement("div");
@@ -3965,10 +4012,10 @@ function appendUserMessage(original, translation) {
   message.dataset.inputLanguage = inputLanguage;
   message.dataset.gradable = String(canGrade);
   registerSemanticBlock(message.dataset.semanticId, {
-    en: translation?.en || "",
-    vi: original,
-    zh: translation?.zh || "",
-    pinyin: translation?.pinyin || "",
+    en: safeTranslation.en || "",
+    vi: safeTranslation.vi || original,
+    zh: safeTranslation.zh || "",
+    pinyin: safeTranslation.pinyin || "",
   });
 
   const originalText = document.createElement("div");
@@ -3983,35 +4030,35 @@ function appendUserMessage(original, translation) {
 
   const main = document.createElement("div");
   main.className = "chat-main";
-  setEnglishContent(main, translation?.en || "Translating your message...", { voice: true, alignPrefix: message.dataset.alignPrefix });
+  setEnglishContent(main, safeTranslation.en || "Translating your message...", { voice: true, alignPrefix: message.dataset.alignPrefix });
   message.append(main);
 
   const vi = document.createElement("div");
   vi.className = "chat-translation";
-  vi.textContent = original;
+  vi.textContent = safeTranslation.vi || original;
   message.append(vi);
 
   const chineseBox = document.createElement("div");
-  chineseBox.className = translation?.zh ? "chat-chinese" : "chat-chinese pending";
+  chineseBox.className = safeTranslation.zh ? "chat-chinese" : "chat-chinese pending";
   const speakButton = document.createElement("button");
   speakButton.className = "zh-speak";
   speakButton.type = "button";
-  speakButton.dataset.zhText = translation?.zh || "";
+  speakButton.dataset.zhText = safeTranslation.zh || "";
   speakButton.title = "Nghe tiếng Trung";
   speakButton.setAttribute("aria-label", "Nghe tiếng Trung");
-  speakButton.disabled = !translation?.zh;
+  speakButton.disabled = !safeTranslation.zh;
   speakButton.textContent = "▶";
   const textWrap = document.createElement("div");
   const zhText = document.createElement("strong");
-  setChineseContent(zhText, translation?.zh || "Đang tạo tiếng Trung...", {
+  setChineseContent(zhText, safeTranslation.zh || "Đang tạo tiếng Trung...", {
     alignPrefix: message.dataset.alignPrefix,
-    sourceText: translation?.en || "",
+    sourceText: safeTranslation.en || "",
   });
   const pinyinText = document.createElement("small");
-  setPinyinContent(pinyinText, translation?.pinyin || "Đang tạo pinyin có dấu...", {
+  setPinyinContent(pinyinText, safeTranslation.pinyin || "Đang tạo pinyin có dấu...", {
     alignPrefix: message.dataset.alignPrefix,
-    sourceText: translation?.en || "",
-    zhText: translation?.zh || "",
+    sourceText: safeTranslation.en || "",
+    zhText: safeTranslation.zh || "",
   });
   textWrap.append(zhText, pinyinText);
   chineseBox.append(speakButton, textWrap);
@@ -4043,6 +4090,7 @@ function appendUserMessage(original, translation) {
 
 function updateUserMessage(message, original, translation) {
   if (!message) return;
+  const safeTranslation = normalizeUserTranslationForDisplay(original, translation || {});
   const main = message.querySelector(".chat-main");
   const vi = message.querySelector(".chat-translation");
   const chineseBox = message.querySelector(".chat-chinese");
@@ -4053,34 +4101,34 @@ function updateUserMessage(message, original, translation) {
   const alignPrefix = message.dataset.alignPrefix || createAlignmentPrefix("user");
   message.dataset.alignPrefix = alignPrefix;
   const inputLanguage = message.dataset.inputLanguage || detectChatInputLanguage(original);
-  const preservedPinyin = inputLanguage === "pinyin" ? normalizePinyinForDisplay(original) : normalizePinyinForDisplay(translation?.pinyin || "");
-  const vietnameseText = inputLanguage === "vietnamese" ? original : translation?.vi || original;
-  const englishText = translation?.en || "I want to say this:";
+  const preservedPinyin = inputLanguage === "pinyin" ? normalizePinyinForDisplay(original) : normalizePinyinForDisplay(safeTranslation.pinyin || "");
+  const vietnameseText = inputLanguage === "vietnamese" ? original : safeTranslation.vi || original;
+  const englishText = safeTranslation.en || "I want to say this:";
   if (main) setEnglishContent(main, englishText, { voice: true, alignPrefix });
   if (vi) vi.innerHTML = alignedTranslationHtml(vietnameseText, englishText, alignPrefix);
   if (zhText) {
-    setChineseContent(zhText, translation?.zh || "Chưa tạo được tiếng Trung.", {
+    setChineseContent(zhText, safeTranslation.zh || "Chưa tạo được tiếng Trung.", {
       alignPrefix,
       sourceText: englishText,
     });
   }
   if (pinyinText) {
-    setPinyinContent(pinyinText, preservedPinyin || (translation?.zh ? "Chưa tạo được pinyin có dấu." : ""), {
+    setPinyinContent(pinyinText, preservedPinyin || (safeTranslation.zh ? "Chưa tạo được pinyin có dấu." : ""), {
       alignPrefix,
       sourceText: englishText,
-      zhText: translation?.zh || "",
+      zhText: safeTranslation.zh || "",
     });
   }
 
   message.classList.remove("pending");
-  message.dataset.englishText = translation?.en || "";
+  message.dataset.englishText = safeTranslation.en || "";
   message.dataset.vietnameseText = vietnameseText;
-  message.dataset.chineseText = translation?.zh || "";
+  message.dataset.chineseText = safeTranslation.zh || "";
   message.dataset.pinyinText = preservedPinyin;
   registerSemanticBlock(alignPrefix, {
     en: englishText,
     vi: vietnameseText,
-    zh: translation?.zh || "",
+    zh: safeTranslation.zh || "",
     pinyin: preservedPinyin,
   });
   chineseBox?.classList.toggle("pending", !translation?.zh);
